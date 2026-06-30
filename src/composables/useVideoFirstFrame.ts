@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { performanceReporter } from '../services/performanceReporter';
 import { sleep } from '../utils/sleep';
 
 type VideoElementWithFrameCallback = HTMLVideoElement & {
@@ -104,6 +105,17 @@ export function useVideoFirstFrame() {
       actual: `${firstFrameTime.value}ms`,
       result: pass ? '达标' : '未达标',
       distance: distanceText
+    });
+
+    performanceReporter.report({
+      type: 'first_frame',
+      value: firstFrameTime.value,
+      target: firstFrameTargetMs,
+      pass,
+      extra: {
+        observer,
+        distanceText
+      }
     });
 
     return firstFrameTime.value;

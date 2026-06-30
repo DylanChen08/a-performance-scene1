@@ -223,6 +223,72 @@ CLS = 浏览器 layout-shift 累计值，排除 hadRecentInput 的用户输入�
 [usePlaybackStutter.ts] stutter_target_result
 ```
 
+## 兜底上报层
+
+实现文件：
+
+- `src/services/performanceReporter.ts`
+- `src/types/reporter.ts`
+- `src/main.ts`
+
+已经加入 3 个机制：
+
+### 1. queue 缓冲
+
+`writeQueue`：
+
+- 普通指标先进入 `writeQueue`。
+- 达到批量阈值或定时器触发时再批量发送。
+- 避免每个指标都立刻请求 Node。
+
+`retryQueue`：
+
+- `writeQueue` 发送失败后，指标进入 `retryQueue`。
+- 每条重试任务包含 `attempts` 和 `retryAt`。
+- 定时扫描到期任务，再批量重试。
+
+### 2. 失败重试
+
+失败后不会立即丢弃：
+
+- 最大重试次数：`3`
+- 重试退避：`1000ms -> 2000ms -> 4000ms`，最高不超过 `15000ms`
+- 超过最大次数后丢弃，并累计 `droppedCount`
+
+页面隐藏或关闭时：
+
+- 使用 `navigator.sendBeacon` 做最后一次兜底发送。
+
+### 3. 限流
+
+为了避免刷爆 Node：
+
+- 全局限制：`10s` 内最多 `3` 次请求。
+- 单批最多发送 `8` 条指标。
+- `writeQueue` 最大 `60` 条。
+- `retryQueue` 最大 `60` 条。
+- 播放卡顿率虽然每秒计算，但上报本地节流为 `5s` 一次。
+
+控制台日志：
+
+```text
+[performanceReporter.ts] reporter_start
+[performanceReporter.ts] enqueue_writeQueue
+[performanceReporter.ts] writeQueue_flush_success
+[performanceReporter.ts] writeQueue_flush_failed_push_retryQueue
+[performanceReporter.ts] retryQueue_flush_success
+[performanceReporter.ts] retry_drop
+[performanceReporter.ts] beacon_flush
+```
+
+当前预留上报接口：
+
+```text
+/api/performance/report
+```
+
+如果本地没有 Node 接口，发送会失败并进入 `retryQueue`，这正好可以观察兜底逻辑。
+
 ## 当前限制
 
 - 视频是 mock video，不是真实 CDN + MSE + 解码链路。

@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { performanceReporter } from '../services/performanceReporter';
 import type { MemoryInfo, PerformanceMetrics } from '../types/performance';
 
 type PerformanceWithMemory = Performance & {
@@ -51,6 +52,14 @@ export function usePerformanceMetrics() {
       distance: pass ? `比目标低 ${Math.abs(delta).toFixed(4)}` : `比目标高 ${delta.toFixed(4)}`,
       source
     });
+
+    performanceReporter.report({
+      type: 'cls',
+      value: metrics.value.cls,
+      target: clsTarget,
+      pass,
+      extra: { source }
+    });
   }
 
   function collectRuntimeStats() {
@@ -84,6 +93,16 @@ export function usePerformanceMetrics() {
           result: pass ? '达标' : '未达标',
           distance: pass ? `比目标快 ${Math.abs(delta)}ms` : `比目标慢 ${delta}ms`,
           candidate: latest.name || latest.entryType
+        });
+
+        performanceReporter.report({
+          type: 'lcp',
+          value: metrics.value.lcp,
+          target: lcpTargetMs,
+          pass,
+          extra: {
+            candidate: latest.name || latest.entryType
+          }
         });
       }
     });

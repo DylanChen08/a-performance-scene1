@@ -1,9 +1,11 @@
 import { ref } from 'vue';
+import { performanceReporter } from '../services/performanceReporter';
 import type { PerformanceMode } from '../types/video';
 
 const logSource = '[usePlaybackStutter.ts]';
 const stutterTargetRate = 0.01;
 const sampleIntervalMs = 1000;
+const reportIntervalMs = 5000;
 
 export function usePlaybackStutter(mode: PerformanceMode) {
   const stutterRate = ref<number | null>(null);
@@ -11,6 +13,7 @@ export function usePlaybackStutter(mode: PerformanceMode) {
   const playbackWatchTime = ref(0);
   let timer = 0;
   let sampleIndex = 0;
+  let lastReportTime = 0;
 
   function logStutterTargetResult() {
     const actualRate = stutterRate.value ?? 0;
@@ -28,11 +31,28 @@ export function usePlaybackStutter(mode: PerformanceMode) {
       mode,
       note: '当前工程是 mock video，用采样窗口模拟卡顿率；真实工程应接入 waiting/stalled/timeupdate/requestVideoFrameCallback'
     });
+
+    const now = Date.now();
+    if (now - lastReportTime >= reportIntervalMs) {
+      lastReportTime = now;
+      performanceReporter.report({
+        type: 'stutter',
+        value: actualRate,
+        target: stutterTargetRate,
+        pass,
+        mode,
+        extra: {
+          stutterDuration: Math.round(stutterDuration.value),
+          playbackWatchTime: Math.round(playbackWatchTime.value)
+        }
+      });
+    }
   }
 
   function start() {
     stop();
     sampleIndex = 0;
+    lastReportTime = 0;
     stutterRate.value = 0;
     stutterDuration.value = 0;
     playbackWatchTime.value = 0;
